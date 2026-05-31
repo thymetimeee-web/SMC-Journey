@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>SMC Pro Max — Trade Journal</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0a0c10; }
+select option { background: #111318; color: #e8eaf0; }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-thumb { background: #252c3a; border-radius: 2px; }
+input[type=date]::-webkit-calendar-picker-indicator { filter: invert(1) opacity(0.3); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const CHECKLIST = [
+  { id: 1, text: "BOS หรือ CHOCH เกิดขึ้นแล้ว" },
+  { id: 2, text: "หา Order Block ได้" },
+  { id: 3, text: "หา DZ (ขาขึ้น) หรือ SZ (ขาลง) ได้" },
+  { id: 4, text: "เห็น Liquidity Zone แล้ว" },
+  { id: 5, text: "$$$ กวาดแล้ว (Liquidity Sweep)" },
+  { id: 6, text: "Rejection เกิดขึ้นแล้ว" },
+  { id: 7, text: "LTF Retest: Buy ยก Low / Sell กด High" },
+  { id: 8, text: "MSS เกิดขึ้นแล้ว" },
+  { id: 9, text: "วัดระยะ TP1/TP2 แล้ว" },
+  { id: 10, text: "M15 Retest ก่อน กันหน้าทุน >500 จุด" },
+  { id: 11, text: "ตั้ง SL แล้ว (ใต้ PA กลืน ครั้งที่1)" },
+];
+const EMOTIONS = [
+  { val: "calm", icon: "😌", label: "สงบ/Clear" },
+  { val: "fomo", icon: "😰", label: "FOMO" },
+  { val: "revenge", icon: "😤", label: "แก้ตัว" },
+  { val: "confident", icon: "💪", label: "มั่นใจ" },
+  { val: "doubt", icon: "😟", label: "ลังเล" },
+  { val: "greedy", icon: "🤑", label: "โลภ" },
+];
+const RULES = [
+  "ไม่มา ไม่เข้า",
+  "ไม่เคลียร์ $$$ ไม่เข้า",
+  "ไม่ Reject ไม่เข้า",
+  "ไม่ Retest (Buy ยก Low / Sell กด High) ไม่เข้า",
+  "ไม่ MSS โดดทันทีห้ามถือ",
+  "ทะลุ Order Block เปลี่ยน Setup",
+];
+const s = {
+  app: { background: "#0a0c10", minHeight: "100vh", fontFamily: "'Noto Sans Thai', sans-serif", color: "#e8eaf0" },
+  header: { background: "#111318", borderBottom: "1px solid #1e2330", padding: "14px 16px", display: "flex", alignItems: "center", gap: 10, position: "sticky", top: 0, zIndex: 100 },
+  logoMark: { width: 32, height: 32, background: "linear-gradient(135deg,#c9a84c,#e8c97a)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "monospace", fontWeight: 700, fontSize: 12, color: "#0a0c10" },
+  nav: { display: "flex", background: "#111318", borderBottom: "1px solid #1e2330", overflowX: "auto" },
+  navBtn: (a) => ({ flex: 1, minWidth: 70, padding: "11px 6px", background: "none", border: "none", borderBottom: a ? "2px solid #c9a84c" : "2px solid transparent", color: a ? "#c9a84c" : "#4a5568", fontFamily: "'Noto Sans Thai',sans-serif", fontSize: 11, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }),
+  page: { padding: 14, maxWidth: 520, margin: "0 auto" },
+  ruleCard: { background: "rgba(201,168,76,0.06)", border: "1px solid rgba(201,168,76,0.2)", borderRadius: 12, padding: 14, marginBottom: 14 },
+  ruleTitle: { fontFamily: "monospace", fontSize: 10, color: "#c9a84c", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 },
+  ruleItem: { fontSize: 12, color: "#8892a4", padding: "3px 0", display: "flex", gap: 8, lineHeight: 1.5 },
+  statsGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 },
+  statCard: { background: "#111318", border: "1px solid #1e2330", borderRadius: 12, padding: 14 },
+  statLabel: { fontFamily: "monospace", fontSize: 9, color: "#4a5568", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 6 },
+  statVal: (c) => ({ fontFamily: "monospace", fontSize: 22, fontWeight: 700, color: c || "#e8eaf0", lineHeight: 1 }),
+  statSub: { fontSize: 10, color: "#4a5568", marginTop: 4 },
+  formCard: { background: "#111318", border: "1px solid #1e2330", borderRadius: 14, padding: 16, marginBottom: 14 },
+  formTitle: { fontFamily: "monospace", fontSize: 10, color: "#c9a84c", textTransform: "uppercase", letterSpacing: 1, marginBottom: 12, paddingBottom: 8, borderBottom: "1px solid #1e2330" },
+  formRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 },
+  formGroup: { marginBottom: 12 },
+  label: { fontSize: 11, color: "#8892a4", marginBottom: 5, display: "block", fontFamily: "monospace" },
+  input: { width: "100%", background: "#0a0c10", border: "1px solid #252c3a", borderRadius: 8, color: "#e8eaf0", fontFamily: "'Noto Sans Thai',sans-serif", fontSize: 14, padding: "9px 11px", outline: "none", boxSizing: "border-box" },
+  checkItem: (c) => ({ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", background: c ? "rgba(46,204,138,0.05)" : "#0a0c10", border: `1px solid ${c ? "#2ecc8a" : "#1e2330"}`, borderRadius: 8, cursor: "pointer", marginBottom: 6 }),
+  checkNum: (c) => ({ fontFamily: "monospace", fontSize: 10, color: c ? "#2ecc8a" : "#4a5568", minWidth: 18 }),
+  checkCircle: (c) => ({ width: 20, height: 20, borderRadius: "50%", border: `1.5px solid ${c ? "#2ecc8a" : "#252c3a"}`, background: c ? "#2ecc8a" : "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#fff", flexShrink: 0 }),
+  checkText: (c) => ({ fontSize: 12, color: c ? "#e8eaf0" : "#8892a4", flex: 1, lineHeight: 1.4 }),
+  emotionGrid: { display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8 },
+  emotionBtn: (s) => ({ padding: "10px 6px", background: s ? "rgba(201,168,76,0.08)" : "#0a0c10", border: `1px solid ${s ? "#c9a84c" : "#1e2330"}`, borderRadius: 8, color: s ? "#c9a84c" : "#8892a4", fontFamily: "'Noto Sans Thai',sans-serif", fontSize: 11, cursor: "pointer", textAlign: "center" }),
+  btnSubmit: { width: "100%", padding: 15, background: "linear-gradient(135deg,#c9a84c,#e8c97a)", border: "none", borderRadius: 12, color: "#0a0c10", fontFamily: "'Noto Sans Thai',sans-serif", fontSize: 15, fontWeight: 700, cursor: "pointer", marginBottom: 8 },
+  btnSec: { width: "100%", padding: 12, background: "none", border: "1px solid #252c3a", borderRadius: 12, color: "#8892a4", fontFamily: "'Noto Sans Thai',sans-serif", fontSize: 14, cursor: "pointer", marginBottom: 16 },
+  tradeCard: (r) => ({ background: "#111318", border: "1px solid #1e2330", borderRadius: 12, padding: 14, marginBottom: 10, borderLeft: `3px solid ${r === "win" ? "#2ecc8a" : r === "loss" ? "#e05252" : "#4a5568"}` }),
+  badge: (c, bg) => ({ fontFamily: "monospace", fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20, color: c, background: bg }),
+  sectionTitle: { fontFamily: "monospace", fontSize: 10, color: "#4a5568", textTransform: "uppercase", letterSpacing: 1.5, marginBottom: 10, marginTop: 14 },
+  mistakeItem: { background: "#111318", border: "1px solid #1e2330", borderRadius: 10, padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  empty: { textAlign: "center", padding: "36px 20px", color: "#4a5568" },
+  toast: (show) => ({ position: "fixed", bottom: 30, left: "50%", transform: `translateX(-50%) translateY(${show ? 0 : 16}px)`, background: "#2ecc8a", color: "#0a0c10", padding: "11px 22px", borderRadius: 24, fontSize: 13, fontWeight: 700, opacity: show ? 1 : 0, transition: "all 0.3s", pointerEvents: "none", zIndex: 999, whiteSpace: "nowrap" }),
+};
+function today() { return new Date().toISOString().slice(0, 10); }
+function emptyForm() { return { date: today(), direction: "", phase: "", setup: "", result: "", rr: "", points: "", entry: "", htfBias: "", h4zone: "", htfNote: "", entryType: "", lesson: "", improve: "" }; }
+
+function App() {
+  const [tab, setTab] = useState("dashboard");
+  const [trades, setTrades] = useState(() => { try { return JSON.parse(localStorage.getItem("smc_trades") || "[]"); } catch { return []; } });
+  const [toast, setToast] = useState({ show: false, msg: "" });
+  const [form, setForm] = useState(emptyForm());
+  const [checked, setChecked] = useState({});
+  const [emotion, setEmotion] = useState("");
+  const [weekOffset, setWeekOffset] = useState(0);
+
+  useEffect(() => { localStorage.setItem("smc_trades", JSON.stringify(trades)); }, [trades]);
+
+  function showToast(msg) { setToast({ show: true, msg }); setTimeout(() => setToast({ show: false, msg: "" }), 2200); }
+  function toggleCheck(id) { setChecked(c => ({ ...c, [id]: !c[id] })); }
+  function sel(field, val) { setForm(f => ({ ...f, [field]: val })); }
+
+  function saveTrade() {
+    if (!form.date || !form.direction || !form.result) { showToast("⚠️ กรุณากรอก วันที่ ทิศทาง และผลลัพธ์"); return; }
+    const checklist = CHECKLIST.map(c => ({ id: c.id, checked: !!checked[c.id] }));
+    const checkedCount = checklist.filter(c => c.checked).length;
+    const mistakes = [];
+    if (!checked[5]) mistakes.push("เข้าก่อน $$$ sweep");
+    if (!checked[6]) mistakes.push("เข้าก่อน Rejection");
+    if (!checked[7]) mistakes.push("เข้าก่อน Retest");
+    if (!checked[8]) mistakes.push("เข้าก่อน MSS");
+    if (form.entryType === "bias") mistakes.push("เข้าตาม Bias ไม่ใช่ Setup");
+    const trade = { id: Date.now(), ...form, rr: parseFloat(form.rr) || 0, checklist, checkedCount, emotionBefore: emotion, mistakes };
+    setTrades(t => [trade, ...t]);
+    setForm(emptyForm()); setChecked({}); setEmotion("");
+    showToast("✅ บันทึกแล้ว!");
+    setTimeout(() => setTab("log"), 700);
+  }
+
+  const wins = trades.filter(t => t.result === "win").length;
+  const losses = trades.filter(t => t.result === "loss").length;
+  const total = trades.length;
+  const winRate = total ? Math.round(wins / total * 100) : null;
+  const avgRR = wins ? (trades.filter(t => t.result === "win").reduce((s, t) => s + (t.rr || 0), 0) / wins).toFixed(2) : null;
+  const avgCL = total ? Math.round(trades.reduce((s, t) => s + (t.checkedCount || 0), 0) / total / 11 * 100) : null;
+
+  const getWeekTrades = () => {
+    const now = new Date(); const ws = new Date(now);
+    ws.setDate(now.getDate() - now.getDay() + weekOffset * 7); ws.setHours(0, 0, 0, 0);
+    const we = new Date(ws); we.setDate(ws.getDate() + 6); we.setHours(23, 59, 59, 999);
+    return trades.filter(t => { const d = new Date(t.date); return d >= ws && d <= we; });
+  };
+  const weekTrades = getWeekTrades();
+  const wWins = weekTrades.filter(t => t.result === "win").length;
+  const wLoss = weekTrades.filter(t => t.result === "loss").length;
+  const wRR = weekTrades.reduce((s, t) => t.result === "win" ? s + (t.rr || 0) : t.result === "loss" ? s - (t.rr || 1) : s, 0);
+
+  const getWeekLabel = () => {
+    const now = new Date(); const ws = new Date(now);
+    ws.setDate(now.getDate() - now.getDay() + weekOffset * 7);
+    const we = new Date(ws); we.setDate(ws.getDate() + 6);
+    return `${ws.getDate()}/${ws.getMonth() + 1} — ${we.getDate()}/${we.getMonth() + 1}/${we.getFullYear()}`;
+  };
+  const mistakeCounts = () => { const mc = {}; trades.forEach(t => (t.mistakes || []).forEach(m => { mc[m] = (mc[m] || 0) + 1; })); return Object.entries(mc).sort((a, b) => b[1] - a[1]); };
+  const weekMistakes = () => { const mc = {}; weekTrades.forEach(t => (t.mistakes || []).forEach(m => { mc[m] = (mc[m] || 0) + 1; })); return Object.entries(mc).sort((a, b) => b[1] - a[1]); };
+
+  const Sel = ({ field, options, placeholder }) => (
+    <select style={s.input} value={form[field]} onChange={e => sel(field, e.target.value)}>
+      <option value="">{placeholder || "เลือก..."}</option>
+      {options.map(o => <option key={o.val || o} value={o.val || o}>{o.label || o}</option>)}
+    </select>
+  );
+
+  return (
+    <div style={s.app}>
+      <div style={s.header}>
+        <div style={s.logoMark}>SMC</div>
+        <div>
+          <div style={{ fontFamily: "monospace", fontSize: 13, fontWeight: 700, color: "#c9a84c", letterSpacing: 1 }}>TRADE JOURNAL</div>
+          <div style={{ fontSize: 10, color: "#4a5568", fontFamily: "monospace" }}>XAU/USD · Pro Max System</div>
+        </div>
+      </div>
+      <div style={s.nav}>
+        {[["dashboard","📊","ภาพรวม"],["new","➕","บันทึก"],["log","📋","ประวัติ"],["weekly","📅","รายสัปดาห์"]].map(([id,icon,label]) => (
+          <button key={id} style={s.navBtn(tab===id)} onClick={() => setTab(id)}>
+            <span style={{ fontSize: 16 }}>{icon}</span>{label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "dashboard" && (
+        <div style={s.page}>
+          <div style={s.ruleCard}>
+            <div style={s.ruleTitle}>⚠️ เงื่อนไขสำคัญ</div>
+            {RULES.map((r, i) => <div key={i} style={s.ruleItem}><span style={{ color: "#c9a84c", fontSize: 10 }}>▸</span>{r}</div>)}
+          </div>
+          <div style={s.statsGrid}>
+            {[
+              ["Win Rate", winRate !== null ? winRate + "%" : "—", winRate === null ? "#e8eaf0" : winRate >= 50 ? "#2ecc8a" : "#e05252", `W${wins} / L${losses}`],
+              ["Avg RR", avgRR || "—", "#c9a84c", "เป้าหมาย ≥ 1:2"],
+              ["Checklist", avgCL !== null ? avgCL + "%" : "—", "#4a9eff", "ทำตาม Setup"],
+              ["Total Trades", total, "#e8eaf0", "ไม้ทั้งหมด"],
+            ].map(([label, val, color, sub]) => (
+              <div key={label} style={s.statCard}>
+                <div style={s.statLabel}>{label}</div>
+                <div style={s.statVal(color)}>{val}</div>
+                <div style={s.statSub}>{sub}</div>
+              </div>
+            ))}
+          </div>
+          <div style={s.sectionTitle}>Mistake Tracker</div>
+          {mistakeCounts().length === 0
+            ? <div style={s.empty}><div style={{ fontSize: 36 }}>✅</div><div style={{ fontSize: 12, marginTop: 8 }}>ยังไม่มีข้อมูล</div></div>
+            : mistakeCounts().slice(0, 5).map(([name, count]) => (
+              <div key={name} style={s.mistakeItem}>
+                <div>
+                  <div style={{ fontSize: 12, color: "#8892a4" }}>{name}</div>
+                  <div style={{ height: 3, background: "#1e2330", borderRadius: 2, width: 120, marginTop: 6 }}>
+                    <div style={{ height: 3, background: "#e05252", borderRadius: 2, width: `${Math.round(count / (mistakeCounts()[0]?.[1] || 1) * 100)}%` }} />
+                  </div>
+                </div>
+                <div style={{ fontFamily: "monospace", fontSize: 20, fontWeight: 700, color: "#e05252" }}>{count}x</div>
+              </div>
+            ))
+          }
+        </div>
+      )}
+
+      {tab === "new" && (
+        <div style={s.page}>
+          <div style={s.formCard}>
+            <div style={s.formTitle}>📌 ข้อมูลการเทรด</div>
+            <div style={s.formRow}>
+              <div><label style={s.label}>วันที่</label><input type="date" style={s.input} value={form.date} onChange={e => sel("date", e.target.value)} /></div>
+              <div><label style={s.label}>ทิศทาง</label><Sel field="direction" options={["BUY","SELL"]} /></div>
+            </div>
+            <div style={s.formRow}>
+              <div><label style={s.label}>Phase (H1)</label><Sel field="phase" options={["Trend","Sideway","Pullback","ถึงแนวรับต้าน"]} /></div>
+              <div><label style={s.label}>Setup</label><Sel field="setup" options={["SMC Pro Max","SW กรอบบน/ล่าง","Pullback สวนเทรนด์","M5 กลับตัว"]} /></div>
+            </div>
+            <div style={s.formRow}>
+              <div><label style={s.label}>ผลการเทรด</label><Sel field="result" options={[{val:"win",label:"✅ Win"},{val:"loss",label:"❌ Loss"},{val:"be",label:"➖ Break Even"}]} /></div>
+              <div><label style={s.label}>RR ได้จริง</label><input type="number" style={s.input} value={form.rr} onChange={e => sel("rr", e.target.value)} placeholder="เช่น 2.1" step="0.1" /></div>
+            </div>
+          </div>
+          <div style={s.formCard}>
+            <div style={s.formTitle}>🔭 HTF Analysis</div>
+            <div style={s.formRow}>
+              <div><label style={s.label}>HTF Bias</label><Sel field="htfBias" options={["Bullish","Bearish","Neutral (SW)"]} /></div>
+              <div><label style={s.label}>DZ/SZ H4</label><input type="number" style={s.input} value={form.h4zone} onChange={e => sel("h4zone", e.target.value)} placeholder="ราคา" /></div>
+            </div>
+            <div><label style={s.label}>หมายเหตุ HTF</label><textarea style={{ ...s.input, minHeight: 60, resize: "none", lineHeight: 1.6 }} value={form.htfNote} onChange={e => sel("htfNote", e.target.value)} placeholder="เช่น ใกล้ SZ Week ATH..." /></div>
+          </div>
+          <div style={s.formCard}>
+            <div style={s.formTitle}>✅ SMC Pro Max Checklist</div>
+            {CHECKLIST.map(c => (
+              <div key={c.id} style={s.checkItem(!!checked[c.id])} onClick={() => toggleCheck(c.id)}>
+                <span style={s.checkNum(!!checked[c.id])}>{c.id}</span>
+                <div style={s.checkCircle(!!checked[c.id])}>{checked[c.id] ? "✓" : ""}</div>
+                <span style={s.checkText(!!checked[c.id])}>{c.text}</span>
+              </div>
+            ))}
+            <div style={{ fontFamily: "monospace", fontSize: 11, color: Object.values(checked).filter(Boolean).length >= 9 ? "#2ecc8a" : "#c9a84c", marginTop: 8, textAlign: "center" }}>
+              ติ๊กแล้ว {Object.values(checked).filter(Boolean).length} / 11 ข้อ
+            </div>
+          </div>
+          <div style={s.formCard}>
+            <div style={s.formTitle}>🧠 จิตวิทยาการเทรด</div>
+            <div style={s.formGroup}>
+              <label style={s.label}>อารมณ์ตอนเข้าเทรด</label>
+              <div style={s.emotionGrid}>
+                {EMOTIONS.map(e => (
+                  <button key={e.val} style={s.emotionBtn(emotion === e.val)} onClick={() => setEmotion(e.val)}>
+                    <div style={{ fontSize: 20, marginBottom: 3 }}>{e.icon}</div>{e.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={s.formGroup}>
+              <label style={s.label}>เข้าตาม Setup หรือ Bias?</label>
+              <Sel field="entryType" options={[{val:"setup",label:"✅ ตาม Setup ครบ"},{val:"bias",label:"⚠️ Bias ก่อน Setup"},{val:"partial",label:"🔶 Setup บางส่วน"}]} />
+            </div>
+            <div style={s.formGroup}>
+              <label style={s.label}>บทเรียน / สิ่งที่เกิดขึ้น</label>
+              <textarea style={{ ...s.input, minHeight: 65, resize: "none", lineHeight: 1.6 }} value={form.lesson} onChange={e => sel("lesson", e.target.value)} placeholder="เช่น เข้าก่อน $$$ sweep เลยโดน SL..." />
+            </div>
+            <div style={s.formGroup}>
+              <label style={s.label}>จะทำต่างออกไปครั้งหน้า</label>
+              <textarea style={{ ...s.input, minHeight: 55, resize: "none", lineHeight: 1.6 }} value={form.improve} onChange={e => sel("improve", e.target.value)} placeholder="เช่น รอ Rejection ที่ HTF ให้ชัดก่อน..." />
+            </div>
+          </div>
+          <button style={s.btnSubmit} onClick={saveTrade}>💾 บันทึกการเทรด</button>
+          <button style={s.btnSec} onClick={() => { setForm(emptyForm()); setChecked({}); setEmotion(""); }}>ล้างฟอร์ม</button>
+        </div>
+      )}
+
+      {tab === "log" && (
+        <div style={s.page}>
+          {trades.length === 0
+            ? <div style={s.empty}><div style={{ fontSize: 40 }}>📋</div><div style={{ fontSize: 13, marginTop: 10, lineHeight: 1.7 }}>ยังไม่มีการเทรด<br/>กด ➕ บันทึก เพื่อเพิ่ม</div></div>
+            : trades.map(t => (
+              <div key={t.id} style={s.tradeCard(t.result)}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={s.badge(t.direction === "BUY" ? "#2ecc8a" : "#e05252", t.direction === "BUY" ? "rgba(46,204,138,0.15)" : "rgba(224,82,82,0.15)")}>{t.direction}</span>
+                    <span style={s.badge(t.result === "win" ? "#2ecc8a" : t.result === "loss" ? "#e05252" : "#8892a4", "rgba(255,255,255,0.05)")}>{(t.result || "").toUpperCase()}</span>
+                    {t.setup && <span style={{ ...s.badge("#9b6dff", "rgba(155,109,255,0.1)"), fontSize: 9 }}>{t.setup}</span>}
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontFamily: "monospace", fontSize: 18, fontWeight: 700, color: t.result === "win" ? "#2ecc8a" : t.result === "loss" ? "#e05252" : "#8892a4" }}>
+                      {t.rr ? `${t.result === "win" ? "+" : t.result === "loss" ? "-" : ""}${t.rr}R` : "—"}
+                    </div>
+                    <div style={{ fontSize: 10, color: "#4a5568", fontFamily: "monospace" }}>{t.date}</div>
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginBottom: 8 }}>
+                  {[["Phase", t.phase], ["HTF", t.htfBias], ["CL", `${t.checkedCount || 0}/11`]].map(([l, v]) => (
+                    <div key={l}><div style={{ fontSize: 9, color: "#4a5568", fontFamily: "monospace", textTransform: "uppercase", marginBottom: 2 }}>{l}</div><div style={{ fontSize: 12, color: "#8892a4", fontFamily: "monospace" }}>{v || "—"}</div></div>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 3, marginBottom: 6 }}>
+                  {(t.checklist || []).map(c => (
+                    <div key={c.id} style={{ width: 20, height: 20, borderRadius: "50%", background: c.checked ? "rgba(46,204,138,0.15)" : "rgba(224,82,82,0.1)", color: c.checked ? "#2ecc8a" : "#e05252", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, fontFamily: "monospace", fontWeight: 700 }}>{c.id}</div>
+                  ))}
+                </div>
+                {t.emotionBefore && <div style={{ fontSize: 11, color: "#8892a4", marginBottom: 4 }}>{EMOTIONS.find(e => e.val === t.emotionBefore)?.icon} {t.emotionBefore}</div>}
+                {t.entryType === "bias" && <div style={{ fontSize: 11, color: "#e05252", marginBottom: 4 }}>⚠️ เข้าตาม Bias ไม่ใช่ Setup</div>}
+                {t.lesson && <div style={{ fontSize: 11, color: "#8892a4", borderTop: "1px solid #1e2330", paddingTop: 8, lineHeight: 1.5 }}>📝 {t.lesson}</div>}
+                {t.mistakes?.length > 0 && <div style={{ fontSize: 11, color: "#e05252", marginTop: 4 }}>⚠️ {t.mistakes.join(", ")}</div>}
+              </div>
+            ))
+          }
+        </div>
+      )}
+
+      {tab === "weekly" && (
+        <div style={s.page}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+            <button onClick={() => setWeekOffset(w => w - 1)} style={{ background: "#111318", border: "1px solid #1e2330", color: "#8892a4", width: 36, height: 36, borderRadius: 8, fontSize: 18, cursor: "pointer" }}>‹</button>
+            <span style={{ fontFamily: "monospace", fontSize: 12 }}>{getWeekLabel()}</span>
+            <button onClick={() => setWeekOffset(w => w + 1)} style={{ background: "#111318", border: "1px solid #1e2330", color: "#8892a4", width: 36, height: 36, borderRadius: 8, fontSize: 18, cursor: "pointer" }}>›</button>
+          </div>
+          <div style={s.statsGrid}>
+            <div style={s.statCard}>
+              <div style={s.statLabel}>Win/Loss</div>
+              <div style={s.statVal("#2ecc8a")}>W{wWins}/L{wLoss}</div>
+              <div style={s.statSub}>Win Rate {weekTrades.length ? Math.round(wWins / weekTrades.length * 100) : 0}%</div>
+            </div>
+            <div style={s.statCard}>
+              <div style={s.statLabel}>Net RR</div>
+              <div style={s.statVal(wRR >= 0 ? "#c9a84c" : "#e05252")}>{(wRR >= 0 ? "+" : "") + wRR.toFixed(1)}R</div>
+              <div style={s.statSub}>สัปดาห์นี้</div>
+            </div>
+          </div>
+          <div style={s.sectionTitle}>ความผิดพลาดสัปดาห์นี้</div>
+          {weekMistakes().length === 0
+            ? <div style={s.empty}><div style={{ fontSize: 32 }}>🎯</div><div style={{ fontSize: 12, marginTop: 8 }}>ไม่มีข้อผิดพลาด</div></div>
+            : weekMistakes().map(([name, count]) => (
+              <div key={name} style={s.mistakeItem}>
+                <div style={{ fontSize: 12, color: "#8892a4" }}>{name}</div>
+                <div style={{ fontFamily: "monospace", fontSize: 18, fontWeight: 700, color: "#e05252" }}>{count}x</div>
+              </div>
+            ))
+          }
+          <div style={s.sectionTitle}>บทเรียนสัปดาห์นี้</div>
+          {weekTrades.filter(t => t.lesson).length === 0
+            ? <div style={{ ...s.empty, paddingTop: 20 }}><div style={{ fontSize: 32 }}>📝</div><div style={{ fontSize: 12, marginTop: 8 }}>ยังไม่มีบทเรียน</div></div>
+            : weekTrades.filter(t => t.lesson).map(t => (
+              <div key={t.id} style={{ background: "#111318", border: "1px solid #1e2330", borderRadius: 10, padding: "12px 14px", marginBottom: 8 }}>
+                <div style={{ fontSize: 10, color: "#4a5568", fontFamily: "monospace", marginBottom: 6 }}>{t.date} · {t.direction} · <span style={{ color: t.result === "win" ? "#2ecc8a" : "#e05252" }}>{(t.result || "").toUpperCase()}</span></div>
+                <div style={{ fontSize: 12, color: "#8892a4", lineHeight: 1.6 }}>{t.lesson}</div>
+                {t.improve && <div style={{ fontSize: 11, color: "#4a9eff", marginTop: 6 }}>💡 {t.improve}</div>}
+              </div>
+            ))
+          }
+          <div style={{ height: 20 }} />
+        </div>
+      )}
+      <div style={s.toast(toast.show)}>{toast.msg}</div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
